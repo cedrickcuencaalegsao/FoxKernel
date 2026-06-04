@@ -1,7 +1,3 @@
-// =============================================================================
-// vga.rs — VGA Text Mode Driver (80×25, port 0xB8000)
-// =============================================================================
-
 use core::fmt;
 use lazy_static::lazy_static;
 use spin::Mutex;
@@ -10,8 +6,6 @@ use spin::Mutex;
 const VGA_BUFFER: usize = 0xB8000;
 const VGA_WIDTH: usize = 80;
 const VGA_HEIGHT: usize = 25;
-
-// ---- Color definitions -------------------------------------------------------
 
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,8 +39,6 @@ impl ColorCode {
     }
 }
 
-// ---- VGA character cell (2 bytes: char + attribute) -------------------------
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 struct VgaChar {
@@ -54,14 +46,10 @@ struct VgaChar {
     color_code: ColorCode,
 }
 
-// ---- VGA buffer (80×25 array of cells) --------------------------------------
-
 #[repr(transparent)]
 struct VgaBuffer {
     chars: [[VgaChar; VGA_WIDTH]; VGA_HEIGHT],
 }
-
-// ---- Writer -----------------------------------------------------------------
 
 pub struct Writer {
     pub col: usize,
@@ -183,13 +171,9 @@ impl fmt::Write for Writer {
     }
 }
 
-// ---- Global singleton -------------------------------------------------------
-
 lazy_static! {
     pub static ref WRITER: Mutex<Writer> = Mutex::new(Writer::new());
 }
-
-// ---- Convenience macros -----------------------------------------------------
 
 #[macro_export]
 macro_rules! print {
@@ -205,8 +189,6 @@ macro_rules! println {
     () => ($crate::print!("\n"));
     ($($arg:tt)*) => ($crate::print!("{}\n", format_args!($($arg)*)));
 }
-
-// ---- Public helpers ---------------------------------------------------------
 
 pub fn clear_screen() {
     WRITER.lock().clear();
@@ -225,8 +207,6 @@ pub fn cursor_col() -> usize {
 pub fn cursor_row() -> usize {
     WRITER.lock().row()
 }
-
-// ---- Hardware cursor (VGA CRTC ports 0x3D4 / 0x3D5) ------------------------
 
 /// Move the VGA hardware blinking cursor to the given (row, col).
 pub fn set_hardware_cursor(row: usize, col: usize) {
@@ -258,8 +238,6 @@ pub fn set_hardware_cursor(row: usize, col: usize) {
         );
     }
 }
-
-// ---- Software cursor --------------------------------------------------------
 
 /// Draw a '_' at the current writer position without moving the writer.
 pub fn draw_soft_cursor() {

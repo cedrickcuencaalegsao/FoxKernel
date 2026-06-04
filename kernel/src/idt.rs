@@ -1,10 +1,4 @@
-// =============================================================================
-// idt.rs — Interrupt Descriptor Table + Exception / IRQ Handlers
-// =============================================================================
-
 use core::mem::size_of;
-
-// ---- IDT Entry (16 bytes in 64-bit mode) ------------------------------------
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C, packed)]
@@ -44,8 +38,6 @@ impl IdtEntry {
     }
 }
 
-// ---- IDT + Descriptor -------------------------------------------------------
-
 const IDT_ENTRIES: usize = 256;
 
 static mut IDT: [IdtEntry; IDT_ENTRIES] = [IdtEntry::missing(); IDT_ENTRIES];
@@ -56,8 +48,6 @@ struct IdtDescriptor {
     base: u64,
 }
 
-// ---- CPU exception frame ----------------------------------------------------
-
 #[derive(Debug)]
 #[repr(C)]
 pub struct ExceptionFrame {
@@ -67,8 +57,6 @@ pub struct ExceptionFrame {
     pub rsp: u64,
     pub ss: u64,
 }
-
-// ---- Exception handlers -----------------------------------------------------
 
 extern "x86-interrupt" fn handler_divide_error(frame: ExceptionFrame) {
     crate::println!("\n[EXCEPTION] #DE Divide Error");
@@ -194,20 +182,11 @@ extern "x86-interrupt" fn handler_keyboard(_frame: ExceptionFrame) {
 
 extern "x86-interrupt" fn handler_spurious(_frame: ExceptionFrame) {}
 
-// ---- Helper: convert a fn pointer safely to u64 ----------------------------
-//
-// FIX: Rust nightly now warns (and in some lints, errors) on direct fn→u64
-// casts because they skip the intermediate pointer step. The correct chain is:
-//   fn_item as *const () as u64
-// This is the standard pattern — cast to a thin raw pointer first, then to u64.
-
 macro_rules! handler_addr {
     ($f:expr) => {
         $f as *const () as u64
     };
 }
-
-// ---- IDT initialization -----------------------------------------------------
 
 pub fn init() {
     use crate::gdt::KERNEL_CODE_SEL;
@@ -237,8 +216,6 @@ pub fn init() {
         IDT[0x21] = IdtEntry::new(handler_addr!(handler_keyboard), KERNEL_CODE_SEL, 0);
         IDT[0x27] = IdtEntry::new(handler_addr!(handler_spurious), KERNEL_CODE_SEL, 0);
 
-        // FIX: Taking a shared ref to a static mut produces a warning in Rust 2024.
-        // Use addr_of! to get a raw pointer without creating a reference at all.
         let base = core::ptr::addr_of!(IDT) as u64;
         let desc = IdtDescriptor {
             limit: (size_of::<[IdtEntry; IDT_ENTRIES]>() - 1) as u16,

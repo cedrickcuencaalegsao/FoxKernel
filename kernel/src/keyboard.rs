@@ -1,11 +1,5 @@
-// =============================================================================
-// keyboard.rs — PS/2 Keyboard Driver
-// Handles Set 1 scancodes, translates to ASCII characters
-// =============================================================================
-
 use spin::Mutex;
 
-// Simple circular input buffer
 const BUF_SIZE: usize = 256;
 
 struct KeyBuffer {
@@ -48,12 +42,8 @@ impl KeyBuffer {
 
 static KEYBUF: Mutex<KeyBuffer> = Mutex::new(KeyBuffer::new());
 
-// ---- Shift state ------------------------------------------------------------
-
 static mut SHIFT_HELD: bool = false;
 static mut CAPS_LOCK: bool = false;
-
-// ---- Scancode Set 1 → ASCII table (unshifted) --------------------------------
 
 const SCAN_TO_ASCII: [u8; 58] = [
     0,    // 0x00 — unused
@@ -74,8 +64,6 @@ const SCAN_TO_ASCII_SHIFTED: [u8; 58] = [
     b'D', b'F', b'G', b'H', b'J', b'K', b'L', b':', b'"', b'~', 0, b'|', b'Z', b'X', b'C', b'V',
     b'B', b'N', b'M', b'<', b'>', b'?', 0, b'*', 0, b' ',
 ];
-
-// ---- Scancode handler (called from IDT keyboard handler) --------------------
 
 pub fn handle_scancode(sc: u8) {
     // Key release: high bit set
