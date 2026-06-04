@@ -1,0 +1,25 @@
+[package]
+name    = "myos-kernel"
+version = "0.1.0"
+edition = "2021"
+
+# We build a static library; the linker script glues it into a flat binary
+[lib]
+name        = "myos_kernel"
+crate-type  = ["staticlib"]
+
+[profile.dev]
+panic = "abort"
+opt-level = 1
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+lto   = true
+
+[dependencies]
+lazy_static = { version = "1.5.0", features = ["spin_no_std"] }
+# spin gives us Mutex without std
+spin = "0.9"
+
+# We need nightly features; see .cargo/config.toml for target
