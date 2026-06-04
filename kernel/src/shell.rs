@@ -5,6 +5,8 @@
 use crate::vga::{set_color, Color};
 
 const MAX_CMD: usize = 256;
+pub const PROMPT: &str = "FoxOS> ";
+pub const PROMPT_LEN: usize = PROMPT.len(); // = 7
 
 pub fn run() -> ! {
     set_color(Color::LightCyan, Color::Black);
@@ -16,8 +18,12 @@ pub fn run() -> ! {
 
     loop {
         set_color(Color::LightGreen, Color::Black);
-        crate::print!("\nfox> ");
+        crate::print!("\n{}", PROMPT);
         set_color(Color::White, Color::Black);
+
+        // Sync the hardware cursor to where the prompt ended.
+        // read_line will draw the soft '_' cursor itself on entry.
+        crate::vga::set_hardware_cursor(crate::vga::cursor_row(), crate::vga::cursor_col());
 
         let mut buf = [0u8; MAX_CMD];
         let len = crate::keyboard::read_line(&mut buf);
@@ -109,10 +115,10 @@ fn cmd_cpuid() {
     let edx0: u32;
     unsafe {
         core::arch::asm!(
-            "push rbx",          // save LLVM's rbx
+            "push rbx",             // save LLVM's rbx
             "cpuid",
             "mov {ebx_out:e}, ebx", // copy result out before restoring
-            "pop rbx",           // restore LLVM's rbx
+            "pop rbx",              // restore LLVM's rbx
             inout("eax") 0u32 => max_leaf,
             out("ecx")         ecx0,
             out("edx")         edx0,

@@ -64,8 +64,8 @@ struct VgaBuffer {
 // ---- Writer -----------------------------------------------------------------
 
 pub struct Writer {
-    col: usize,
-    row: usize,
+    pub col: usize,
+    pub row: usize,
     color: ColorCode,
     buf: &'static mut VgaBuffer,
 }
@@ -80,6 +80,14 @@ impl Writer {
         }
     }
 
+    pub fn col(&self) -> usize {
+        self.col
+    }
+
+    pub fn row(&self) -> usize {
+        self.row
+    }
+
     pub fn set_color(&mut self, fg: Color, bg: Color) {
         self.color = ColorCode::new(fg, bg);
     }
@@ -87,6 +95,15 @@ impl Writer {
     pub fn write_byte(&mut self, byte: u8) {
         match byte {
             b'\n' => self.newline(),
+            0x08 => {
+                if self.col > 0 {
+                    self.col -= 1;
+                    self.buf.chars[self.row][self.col] = VgaChar {
+                        ascii: b' ',
+                        color_code: self.color,
+                    };
+                }
+            }
             byte => {
                 if self.col >= VGA_WIDTH {
                     self.newline();
@@ -103,8 +120,9 @@ impl Writer {
     pub fn write_str_raw(&mut self, s: &str) {
         for byte in s.bytes() {
             match byte {
+                0x08 => self.write_byte(0x08),
                 0x20..=0x7E | b'\n' => self.write_byte(byte),
-                _ => self.write_byte(0xFE), // unprintable → ■
+                _ => self.write_byte(0xFE),
             }
         }
     }
@@ -119,13 +137,11 @@ impl Writer {
     }
 
     fn scroll(&mut self) {
-        // Move every row up by one
         for row in 1..VGA_HEIGHT {
             for col in 0..VGA_WIDTH {
                 self.buf.chars[row - 1][col] = self.buf.chars[row][col];
             }
         }
-        // Clear the last row
         let blank = VgaChar {
             ascii: b' ',
             color_code: self.color,
@@ -148,6 +164,15 @@ impl Writer {
         self.col = 0;
         self.row = 0;
     }
+
+    /// Write a character directly into the buffer at (row, col) without
+    /// advancing the writer position. Used for the soft cursor.
+    pub fn poke(&mut self, row: usize, col: usize, ascii: u8) {
+        self.buf.chars[row][col] = VgaChar {
+            ascii,
+            color_code: self.color,
+        };
+    }
 }
 
 // Implement fmt::Write so we can use write! / writeln! macros
@@ -160,10 +185,6 @@ impl fmt::Write for Writer {
 
 // ---- Global singleton -------------------------------------------------------
 
-// FIX: Mutex::new_with does not exist in spin 0.9.
-// lazy_static! defers construction to first access, which is what we need
-// because Writer::new() dereferences a raw pointer (the VGA buffer) — that
-// can only happen at runtime, not in a const context.
 lazy_static! {
     pub static ref WRITER: Mutex<Writer> = Mutex::new(Writer::new());
 }
@@ -185,10 +206,71 @@ macro_rules! println {
     ($($arg:tt)*) => ($crate::print!("{}\n", format_args!($($arg)*)));
 }
 
+// ---- Public helpers ---------------------------------------------------------
+
 pub fn clear_screen() {
     WRITER.lock().clear();
 }
 
 pub fn set_color(fg: Color, bg: Color) {
     WRITER.lock().set_color(fg, bg);
+}
+
+/// Current writer column (used by keyboard read_line for prompt boundary).
+pub fn cursor_col() -> usize {
+    WRITER.lock().col()
+}
+
+/// Current writer row.
+pub fn cursor_row() -> usize {
+    WRITER.lock().row()
+}
+
+// ---- Hardware cursor (VGA CRTC ports 0x3D4 / 0x3D5) ------------------------
+
+/// Move the VGA hardware blinking cursor to the given (row, col).
+pub fn set_hardware_cursor(row: usize, col: usize) {
+    let pos: u16 = (row * VGA_WIDTH + col) as u16;
+    unsafe {
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") 0x3D4u16,
+            in("al") 0x0Eu8,
+            options(nomem, nostack)
+        );
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") 0x3D5u16,
+            in("al") ((pos >> 8) as u8),
+            options(nomem, nostack)
+        );
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") 0x3D4u16,
+            in("al") 0x0Fu8,
+            options(nomem, nostack)
+        );
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") 0x3D5u16,
+            in("al") (pos as u8),
+            options(nomem, nostack)
+        );
+    }
+}
+
+// ---- Software cursor --------------------------------------------------------
+
+/// Draw a '_' at the current writer position without moving the writer.
+pub fn draw_soft_cursor() {
+    let mut w = WRITER.lock();
+    let (row, col) = (w.row, w.col);
+    w.poke(row, col, b'_');
+}
+
+/// Erase the soft cursor by writing a space at the current writer position.
+pub fn erase_soft_cursor() {
+    let mut w = WRITER.lock();
+    let (row, col) = (w.row, w.col);
+    w.poke(row, col, b' ');
 }
